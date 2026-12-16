@@ -13,12 +13,14 @@ import org.junit.jupiter.api.RepeatedTest;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
 
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.TimeUnit;
 import java.util.stream.IntStream;
 
 import static com.teenyfin.teenymoney.domain.quest.concurrency.QuestConcurrencyFixture.*;
@@ -47,6 +49,7 @@ class QuestApprovalConcurrencyTest {
     private static AllowanceService allowance;
     private static ChargeExecutor charge;
     private static DelayedFcmService fcm;
+    private static ThreadPoolTaskExecutor fcmExecutor;
 
     @BeforeAll
     static void open() {
@@ -56,6 +59,7 @@ class QuestApprovalConcurrencyTest {
         allowance = context.getBean(AllowanceService.class);
         charge = context.getBean(ChargeExecutor.class);
         fcm = context.getBean(DelayedFcmService.class);
+        fcmExecutor = context.getBean("fcmTaskExecutor", ThreadPoolTaskExecutor.class);
         fcm.setDelayMillis(0);
     }
 
@@ -94,6 +98,15 @@ class QuestApprovalConcurrencyTest {
         assertThat(fixture.ledgerRowsForRewardTransfer(quest.questId())).isEqualTo(2);
         assertThat(fixture.scoreEventCount(quest.questId())).isEqualTo(1);
         assertThat(fixture.notificationCount(CHILD_ID)).isEqualTo(1);
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+        while (System.nanoTime() < deadline) {
+            boolean executorIdle = fcmExecutor.getActiveCount() == 0
+                    && fcmExecutor.getThreadPoolExecutor().getQueue().isEmpty();
+            if (executorIdle && fcm.sendCount() >= 1) {
+                break;
+            }
+            Thread.sleep(10);
+        }
         assertThat(fcm.sendCount()).isEqualTo(1);
     }
 

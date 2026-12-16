@@ -6,6 +6,7 @@ import com.teenyfin.teenymoney.domain.notification.dto.request.NotificationSetti
 import com.teenyfin.teenymoney.domain.notification.dto.response.NotificationListResponseDTO;
 import com.teenyfin.teenymoney.domain.notification.dto.response.NotificationResponseDTO;
 import com.teenyfin.teenymoney.domain.notification.dto.response.NotificationSettingResponseDTO;
+import com.teenyfin.teenymoney.domain.notification.event.FcmPushEvent;
 import com.teenyfin.teenymoney.domain.notification.exception.NotificationErrorCode;
 import com.teenyfin.teenymoney.domain.notification.mapper.MemberNotificationMapper;
 import com.teenyfin.teenymoney.domain.notification.mapper.NotificationMapper;
@@ -93,7 +94,10 @@ public class NotificationService {
             return;
         }
 
-        sendNotification(memberNotificationVO.getFcmToken(), notificationVO);
+        String fcmToken = memberNotificationVO.getFcmToken();
+        if(fcmToken != null && !fcmToken.isBlank()) {
+            eventPublisher.publishEvent(new FcmPushEvent(fcmToken, notificationVO));
+        }
     }
 
     // 가입 요청/승인뿐 아니라 만기·납입·상환·중도해지까지 하나의 "금융 상품 알림" 설정으로 묶는다.

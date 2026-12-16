@@ -9,6 +9,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
 
 import java.nio.file.Path;
 import java.time.Duration;
@@ -59,6 +60,7 @@ class ParentWalletContentionExperiment {
                 AllowanceService allowance = context.getBean(AllowanceService.class);
                 ChargeExecutor charge = context.getBean(ChargeExecutor.class);
                 DelayedFcmService fcm = context.getBean(DelayedFcmService.class);
+                ThreadPoolTaskExecutor fcmExecutor = context.getBean("fcmTaskExecutor", ThreadPoolTaskExecutor.class);
 
                 for (long delay : FCM_DELAYS_MS) {
                     fcm.setDelayMillis(delay);
@@ -94,6 +96,7 @@ class ParentWalletContentionExperiment {
                         }
                         report.add(new ExperimentReport.RunRow(poolSize, delay, run, warmup, delta.rowLockWaits(),
                                 delta.rowLockTimeMs(), delta.deadlocks(), maxAwaiting.get(), invariantsHeld));
+                        awaitFcmIdle(fcmExecutor);
                     }
                 }
                 fixture.cleanup();
@@ -105,5 +108,16 @@ class ParentWalletContentionExperiment {
         if (lastJdbc == null) {
             throw new IllegalStateException("측정이 한 번도 실행되지 않았다");
         }
+    }
+
+    private static void awaitFcmIdle(ThreadPoolTaskExecutor executor) throws InterruptedException {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+        while (System.nanoTime() < deadline) {
+            if (executor.getActiveCount() == 0 && executor.getThreadPoolExecutor().getQueue().isEmpty()) {
+                return;
+            }
+            Thread.sleep(5);
+        }
+        throw new IllegalStateException("FCM 비동기 작업이 제한 시간 내에 비워지지 않았습니다");
     }
 }
