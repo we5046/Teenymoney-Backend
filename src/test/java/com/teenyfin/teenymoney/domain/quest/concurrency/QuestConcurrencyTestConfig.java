@@ -1,5 +1,6 @@
 package com.teenyfin.teenymoney.domain.quest.concurrency;
 
+import com.teenyfin.teenymoney.config.AsyncConfig;
 import com.teenyfin.teenymoney.domain.notification.mapper.MemberNotificationMapper;
 import com.teenyfin.teenymoney.domain.notification.mapper.NotificationMapper;
 import com.teenyfin.teenymoney.domain.notification.service.NotificationService;
@@ -14,6 +15,7 @@ import org.springframework.context.ApplicationContext;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.Import;
 import org.springframework.context.annotation.PropertySource;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
@@ -32,6 +34,7 @@ import java.time.ZoneId;
  * - FcmService 자리에 DelayedFcmService를 둔다. 승인 경합 상대인 송금·충전 매퍼도 스캔한다.
  */
 @Configuration
+@Import(AsyncConfig.class)
 @EnableTransactionManagement
 @PropertySource("classpath:/application.properties")
 @MapperScan(

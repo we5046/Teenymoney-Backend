@@ -1,7 +1,7 @@
 package com.teenyfin.teenymoney.domain.notification.service;
 
-import com.google.firebase.messaging.Message;
 import com.teenyfin.teenymoney.domain.notification.dto.response.NotificationListResponseDTO;
+import com.teenyfin.teenymoney.domain.notification.event.FcmPushEvent;
 import com.teenyfin.teenymoney.domain.notification.mapper.MemberNotificationMapper;
 import com.teenyfin.teenymoney.domain.notification.mapper.NotificationMapper;
 import com.teenyfin.teenymoney.domain.notification.vo.MemberNotificationVO;
@@ -133,15 +133,21 @@ class NotificationServiceTest {
     void createNotificationPushesWhenIsPushedTrueAndChannelEnabledAndTokenPresent() {
         when(memberNotificationMapper.selectNotificationInfo(1L))
                 .thenReturn(memberInfo("dummy-fcm-token", true, true, true, true));
-        Message dummyMessage = Message.builder().setToken("dummy-fcm-token").build();
-        when(fcmService.createMessage(eq("dummy-fcm-token"), any(), any(NotificationVO.class)))
-                .thenReturn(dummyMessage);
 
         notificationService.createNotification(
                 1L, "결제가 완료됐어요", "GS25 강남점 · 3,200원",
                 NotificationReferenceType.PAYMENT, 10L, true);
 
-        verify(fcmService, times(1)).send(dummyMessage);
+        verifyNoInteractions(fcmService);
+        ArgumentCaptor<Object> captor = ArgumentCaptor.forClass(Object.class);
+        verify(eventPublisher, times(2)).publishEvent(captor.capture());
+
+        List<Object> events = captor.getAllValues();
+        assertThat(events.get(0)).isEqualTo(new SseEvent(1L, NotificationReferenceType.PAYMENT));
+        assertThat(events.get(1)).isInstanceOf(FcmPushEvent.class);
+        FcmPushEvent pushEvent = (FcmPushEvent) events.get(1);
+        assertEquals("dummy-fcm-token", pushEvent.fcmToken());
+        assertEquals("결제가 완료됐어요", pushEvent.notificationVO().getTitle());
     }
 
     @Test
@@ -154,6 +160,7 @@ class NotificationServiceTest {
 
         verify(notificationMapper, times(1)).insert(any());
         verifyNoInteractions(fcmService);
+        verify(eventPublisher, never()).publishEvent(any(FcmPushEvent.class));
     }
 
     @Test
@@ -165,6 +172,7 @@ class NotificationServiceTest {
                 1L, "제목", "내용", NotificationReferenceType.PAYMENT, 10L, true);
 
         verifyNoInteractions(fcmService);
+        verify(eventPublisher, never()).publishEvent(any(FcmPushEvent.class));
     }
 
     @Test
@@ -178,6 +186,7 @@ class NotificationServiceTest {
         // then: 내역 저장은 되지만, 결제 알림을 꺼둔 회원이라 푸시는 안 나가야 한다
         verify(notificationMapper, times(1)).insert(any());
         verifyNoInteractions(fcmService);
+        verify(eventPublisher, never()).publishEvent(any(FcmPushEvent.class));
     }
 
     @Test
@@ -189,6 +198,7 @@ class NotificationServiceTest {
                 1L, "제목", "내용", NotificationReferenceType.QUEST, 10L, true);
 
         verifyNoInteractions(fcmService);
+        verify(eventPublisher, never()).publishEvent(any(FcmPushEvent.class));
     }
 
     @Test
@@ -200,6 +210,7 @@ class NotificationServiceTest {
                 1L, "제목", "내용", NotificationReferenceType.DEPOSIT_ENROLLMENT, 10L, true);
 
         verifyNoInteractions(fcmService);
+        verify(eventPublisher, never()).publishEvent(any(FcmPushEvent.class));
     }
 
     @Test
@@ -211,6 +222,7 @@ class NotificationServiceTest {
                 1L, "제목", "내용", NotificationReferenceType.SAVING_ENROLLMENT, 10L, true);
 
         verifyNoInteractions(fcmService);
+        verify(eventPublisher, never()).publishEvent(any(FcmPushEvent.class));
     }
 
     @Test
@@ -222,6 +234,7 @@ class NotificationServiceTest {
                 1L, "제목", "내용", NotificationReferenceType.LOAN_ENROLLMENT, 10L, true);
 
         verifyNoInteractions(fcmService);
+        verify(eventPublisher, never()).publishEvent(any(FcmPushEvent.class));
     }
 
     @Test
@@ -230,15 +243,17 @@ class NotificationServiceTest {
         // isFinanceType() 등 switch 분기를 반드시 거치면서도 예외 없이 통과해야 한다.
         when(memberNotificationMapper.selectNotificationInfo(1L))
                 .thenReturn(memberInfo("dummy-fcm-token", true, true, true, true));
-        Message dummyMessage = Message.builder().setToken("dummy-fcm-token").build();
-        when(fcmService.createMessage(eq("dummy-fcm-token"), any(), any(NotificationVO.class)))
-                .thenReturn(dummyMessage);
 
         notificationService.createNotification(
                 1L, "카테고리 제한 설정이 바뀌었어요", "편의점",
                 NotificationReferenceType.CATEGORY_POLICY, null, true);
 
-        verify(fcmService, times(1)).send(dummyMessage);
+        verifyNoInteractions(fcmService);
+        ArgumentCaptor<FcmPushEvent> captor = ArgumentCaptor.forClass(FcmPushEvent.class);
+        verify(eventPublisher, times(1)).publishEvent(captor.capture());
+        assertEquals("dummy-fcm-token", captor.getValue().fcmToken());
+        assertThat(captor.getValue().notificationVO().getReferenceId()).isNull();
+        assertEquals(NotificationReferenceType.CATEGORY_POLICY, captor.getValue().notificationVO().getReferenceType());
     }
 
     @Test
@@ -250,12 +265,13 @@ class NotificationServiceTest {
                 1L, "결제가 완료됐어요", "GS25 강남점 · 3,200원",
                 NotificationReferenceType.PAYMENT, 10L, true);
 
-        // then: 방금 저장한 NotificationVO(title/content 포함)를 그대로 메시지 생성에 넘긴다
-        ArgumentCaptor<NotificationVO> captor = ArgumentCaptor.forClass(NotificationVO.class);
-        verify(fcmService, times(1))
-                .createMessage(eq("dummy-fcm-token"), any(), captor.capture());
-        assertEquals("결제가 완료됐어요", captor.getValue().getTitle());
-        assertEquals("GS25 강남점 · 3,200원", captor.getValue().getContent());
+        // then: 방금 저장한 NotificationVO(title/content 포함)를 그대로 FcmPushEvent에 실어 발행한다
+        verifyNoInteractions(fcmService);
+        ArgumentCaptor<FcmPushEvent> captor = ArgumentCaptor.forClass(FcmPushEvent.class);
+        verify(eventPublisher, times(1)).publishEvent(captor.capture());
+        assertEquals("dummy-fcm-token", captor.getValue().fcmToken());
+        assertEquals("결제가 완료됐어요", captor.getValue().notificationVO().getTitle());
+        assertEquals("GS25 강남점 · 3,200원", captor.getValue().notificationVO().getContent());
     }
 
     // ---------- getNotifications() ----------

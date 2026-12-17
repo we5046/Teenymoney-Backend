@@ -89,3 +89,29 @@ ALLOWANCE는 커밋 뒤 자기 알림 FCM도 기다리므로 보조 지표로만
 ## 7. 원본
 
 `docs/experiments/quest-concurrency/` (raw.csv, runs.csv, env.txt, summary.md)
+
+## 8. 개선 후 재측정 결과 (Before → After, 개인 레포 #6)
+
+측정일: 2026-12-16 · 동일 로컬 PC MySQL 8.0.33 · 풀 {20, 10} × FCM 지연 {0, 100, 300}ms · 준비 3회 제외 30회
+
+### 변경 사항
+- `NotificationService.createNotification()`의 동기 `sendNotification()` 호출을 `ApplicationEventPublisher.publishEvent(new FcmPushEvent(...))`로 교체
+- `FcmPushEventListener`에 `@TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)` + `@Async("fcmTaskExecutor")` 적용
+- `AsyncConfig`(`RootConfig` `@Import`)에 `@EnableAsync` 및 전용 `ThreadPoolTaskExecutor`(`fcmTaskExecutor`, core 16 / max 32 / queue 10,000, 포화·종료 시 경고 로그 후 드롭) 등록
+- `QuestApprovalConcurrencyTest` S1 30/30 · S2 30/30 정합성 판정 및 `FcmPushEventListenerTest`(커밋 후 비동기 발송 · 롤백 시 미발송 · `fallbackExecution` · 예외/큐 포화 비전파) 전량 통과
+
+### Before vs After 핵심 비교 (FCM 지연 300ms 조건, 단위 ms)
+
+| 풀 | 지표 | Before (동기 FCM) | After (비동기 분리) | 개선 폭 |
+|---|---|---:|---:|---:|
+| 20 | `APPROVE` p95 | 333 | 20 | -94.0% |
+| 20 | `ALLOWANCE` p95 | 659 | 38 | -94.2% |
+| 20 | `CHARGE` p95 (주 지표) | 331 | 18 | -94.6% |
+| 20 | 회차당 DB 잠금 시간 평균 | 2,049.7 | 165.1 | -91.9% |
+| 10 | `APPROVE` p95 | 641 | 34 | -94.7% |
+| 10 | `ALLOWANCE` p95 | 656 | 43 | -93.4% |
+| 10 | `CHARGE` p95 (주 지표) | 334 | 25 | -92.5% |
+| 10 | 회차당 DB 잠금 시간 평균 | 1,833.6 | 119.8 | -93.5% |
+
+- **FCM 0ms 대비 300ms p95 증가분(주 지표 `CHARGE`):** 풀 20 `+306ms → -6ms`, 풀 10 `+314ms → +2ms` (외부 FCM 지연 영향 완전 격리)
+- **원본:** `docs/experiments/quest-concurrency-after/` (raw.csv, runs.csv, env.txt, summary.md)

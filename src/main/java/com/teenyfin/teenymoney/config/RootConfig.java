@@ -17,6 +17,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.ComponentScan;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.FilterType;
+import org.springframework.context.annotation.Import;
 import org.springframework.context.annotation.PropertySource;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.scheduling.annotation.EnableScheduling;
@@ -50,6 +51,7 @@ import java.time.ZoneId;
  * (대상 빈이 없으면 프록시도 안 만든다). 못 알아채는 쪽의 비용이 훨씬 크다.
  */
 @Configuration
+@Import(AsyncConfig.class)
 @EnableTransactionManagement   // 없으면 @Transactional이 조용히 무시된다
 @EnableScheduling              // 없으면 @Scheduled가 조용히 실행되지 않는다
 @EnableMethodSecurity          // 서비스에 @PreAuthorize를 붙일 때를 대비한 안전장치 (위 주석 참고)

@@ -3,6 +3,7 @@ package com.teenyfin.teenymoney.domain.quest.concurrency;
 import com.teenyfin.teenymoney.domain.allowance.service.AllowanceService;
 import com.teenyfin.teenymoney.domain.charge.service.ChargeExecutor;
 import com.teenyfin.teenymoney.domain.family.service.FamilyAccessService;
+import com.teenyfin.teenymoney.domain.notification.event.FcmPushEventListener;
 import com.teenyfin.teenymoney.domain.quest.service.QuestReviewService;
 import com.teenyfin.teenymoney.domain.teenyscore.service.TeenyScoreChangeService;
 import com.teenyfin.teenymoney.domain.teenyscore.service.TeenyScorePolicyService;
@@ -35,7 +36,8 @@ public final class QuestConcurrencyContexts {
             TeenyScoreChangeService.class,
             FamilyAccessService.class,
             AllowanceService.class,
-            ChargeExecutor.class
+            ChargeExecutor.class,
+            FcmPushEventListener.class
     };
 
     private QuestConcurrencyContexts() {
